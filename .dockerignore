@@ -1,0 +1,17 @@
+**
+!Dockerfile
+!requirements.txt
+!models/
+!models/**
+!catalog/
+!catalog/rooms.txt
+!catalog/subjects.txt
+!bot.py
+!catalog.py
+!glyphs.py
+!local.py
+!paddle.py
+!scan.py
+!timetable.py
+!widget.py
+!Schedule.js

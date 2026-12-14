@@ -1,37 +1,16 @@
-# Secrets & Configs
-config.py
-.env
-*.env
-
-# Telegram / Telethon sessions
-*.session
-*.session-journal
-
-# SQLite databases
-*.db
-*.sqlite
-*.sqlite3
-schedule.db
-
-# Logs
-log.txt
-*.log
-
-# Python cache & virtualenv
-__pycache__/
-*.py[cod]
-*$py.class
-venv/
-.venv/
-env/
-.env/
-
-# OS files
 .DS_Store
-Thumbs.db
+.venv/
+__pycache__/
+.env*
+*.session*
+*.sqlite*
+data/
+*.db
+config.py
+training/
+labels.txt
+samples.npz
+catalog/teachers.tsv
+test_bot.py
 
-# User photos & images
-*.jpg
-*.jpeg
-*.png
-
+.stage/
