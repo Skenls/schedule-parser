@@ -25,7 +25,16 @@ services:
       caddy:
         aliases: [hamamton-app]
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=3).close()"]
+      # Use only Bash builtins so an idle bot doesn't start Python every minute.
+      test:
+        - CMD
+        - /bin/bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/8000
+          printf 'GET /health HTTP/1.0\r\n\r\n' >&3
+          read -r _ status _ <&3
+          [[ "$$status" == 200 ]]
       interval: 60s
       timeout: 5s
       start_period: 30s
