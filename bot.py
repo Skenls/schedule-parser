@@ -96,7 +96,7 @@ class Importer:
             )
             self.db.execute("UPDATE photos SET complete=1 WHERE id=?", (mid,))
 
-    async def run(self, messages, today, future=False):
+    async def run(self, messages, today, future=False, *, automatic=False):
         async with self.lock:
             by_day = {}
             errors = unknown = 0
@@ -110,25 +110,40 @@ class Importer:
                 except IMPORT_ERRORS as exc:
                     log.warning("Header %s: %s", m.id, type(exc).__name__)
                     errors += 1
-            target = selected(by_day, today, future)
-            count = 0
-            if target:
+            targets = by_day if automatic else [selected(by_day, today, future)]
+            summaries = []
+            for target in targets:
+                if target is None:
+                    continue
+                count = 0
                 for m, done, a in by_day[target]:
                     if done:
                         continue
+                    # Skip old, previously cached archive sheets on catch-up.
+                    if automatic and target < today and a is None:
+                        continue
                     try:
+                        log.info("Importing photo %s for %s", m.id, target)
                         groups = await self.reader.groups(
                             a if a is not None else await picture(m)
                         )
                         self.save(m.id, target, groups)
+                        log.info(
+                            "Saved photo %s for %s (%d groups)",
+                            m.id,
+                            target,
+                            len(groups),
+                        )
                         count += len(groups)
                     except IMPORT_ERRORS as exc:
                         log.warning("Table %s: %s", m.id, type(exc).__name__)
                         errors += 1
-            summary = (
-                f"{target:%d.%m.%Y} • листов {len(by_day[target])}, распознано заново групп {count}"
-                if target
-                else "Нет подходящей даты"
+                if count or not automatic:
+                    summaries.append(
+                        f"{target:%d.%m.%Y} • листов {len(by_day[target])}, распознано заново групп {count}"
+                    )
+            summary = "\n".join(summaries) or (
+                "Нет новых расписаний" if automatic else "Нет подходящей даты"
             )
             return f"{summary}. Без даты {unknown}, ошибок {errors}."
 
@@ -199,10 +214,7 @@ async def daily(job, hour=20):
         if deadline <= t:
             deadline += timedelta(days=1)
         await asyncio.sleep((deadline - t).total_seconds())
-        try:
-            log.info(await job())
-        except IMPORT_ERRORS as exc:
-            log.warning("Daily import: %s", type(exc).__name__)
+        await job()
 
 
 async def send_fragment(e, db, data):
@@ -240,23 +252,21 @@ async def main():
     db = database(DATA / f"{utils.get_peer_id(peer)}.sqlite3")
     importer = Importer(db, Reader(Catalog(db)))
 
-    async def history(future=False):
+    async def history(future=False, *, automatic=False):
         photos = [m async for m in user.iter_messages(peer, limit=20) if is_image(m)]
-        return await importer.run(photos, now().date(), future)
+        log.info("Recent channel photos: %s", [m.id for m in photos])
+        return await importer.run(photos, now().date(), future, automatic=automatic)
 
-    async def pending():
-        # A sheet posted yesterday may only become eligible this morning.
-        if db.execute(
-            "SELECT 1 FROM photos WHERE day=? AND complete=0",
-            (now().date().isoformat(),),
-        ).fetchone():
-            return await history()
-        return "No pending sheets"
+    async def catch_up():
+        try:
+            log.info(await history(automatic=True))
+        except IMPORT_ERRORS as exc:
+            log.warning("Channel history: %s", type(exc).__name__)
 
     @user.on(events.NewMessage(chats=peer))
     async def posted(event):
         if is_image(event.message):
-            log.info(await importer.run([event.message], now().date()))
+            log.info(await importer.run([event.message], now().date(), automatic=True))
 
     @bot.on(events.NewMessage(incoming=True))
     async def command(e):
@@ -337,9 +347,9 @@ async def main():
     runner = await widget.start(db, os.getenv("WIDGET_HOST", "127.0.0.1"))
     try:
         await asyncio.gather(
-            daily(history),
-            daily(pending, 6),
-            pending(),
+            daily(catch_up),
+            daily(catch_up, 6),
+            catch_up(),
             timetable.reminders(db, bot),
             user.run_until_disconnected(),
             bot.run_until_disconnected(),
