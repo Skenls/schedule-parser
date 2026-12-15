@@ -44,6 +44,14 @@ class TestImport(unittest.IsolatedAsyncioTestCase):
         await self.job.run([self.messages[0]], self.today, automatic=True)
         self.assertEqual(self.saved(), [(4,)])
 
+    async def test_history_recovers_missing_sheet_after_single_update(self):
+        pair = self.messages[1:3]
+        await self.job.run(pair[:1], self.today, automatic=True)
+        self.assertEqual(self.saved(), [(3,)])
+        await self.job.run(pair, self.today, automatic=True)
+        self.assertEqual(self.saved(), [(2,), (3,)])
+        self.assertEqual(self.reader.groups.await_count, 2)
+
     async def test_catch_up_deferred_album_and_multiple_dates(self):
         self.db.execute("INSERT INTO photos VALUES(2, '2026-12-16', 0)")
         self.db.execute("INSERT INTO photos VALUES(5, '2026-12-10', 0)")

@@ -267,6 +267,8 @@ async def main():
     async def posted(event):
         if is_image(event.message):
             log.info(await importer.run([event.message], now().date(), automatic=True))
+            # The channel can contain a second sheet without a matching update.
+            await catch_up()
 
     @bot.on(events.NewMessage(incoming=True))
     async def command(e):
